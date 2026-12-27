@@ -86,3 +86,44 @@ The script will automatically install:
 - Monitors Docker build process
 
 The compiled binary will be located in the `build` directory as `openrct2`.
+
+## Running the server
+
+Put an existing, valid saved park in
+`/home/container/serverdata/serverfiles/saves` before starting the container.
+Set `GAME_SAVE_NAME` to the filename (relative to that saves directory; the
+default is `docker.park`). The entrypoint reports a missing or empty file
+instead of creating an unusable park. OpenRCT2 still needs legitimately
+available game data and any objects required by the park.
+
+The entrypoint passes the selected park as the native positional argument and
+uses `--user-data-path` for the adjacent `user-data` directory, where OpenRCT2
+reads `config.ini` and stores its own user data and autosaves. To use a
+different mounted tree, set `SERVER_FILES_DIR` to its absolute path; it must
+contain the `saves` and `user-data` subdirectories. The standard paths remain
+unchanged.
+
+`GAME_CONFIG` is optional, space-separated extra native OpenRCT2 CLI options
+(for example, `--address=127.0.0.1` for a local-only test). The entrypoint
+accepts the old imported egg's standard `--config-path` and `--save-path`
+arguments without forwarding them to OpenRCT2; conflicting custom directory
+arguments are rejected to avoid reading a different configuration or park.
+The new egg no longer generates the obsolete options or writes a separate
+legacy INI.
+
+Nonempty environment settings update the matching native INI keys, preserving
+other settings. In particular, `PUBLIC=0` sets `advertise = false` and
+`PUBLIC=1` sets `advertise = true` (the existing egg default). The password
+is stored in `[network] default_password` rather than printed on the command
+line. Unset or empty settings preserve the existing native config values.
+
+OpenRCT2 supports autosave intervals of 1, 5, 15, 30 or 60 minutes.
+`AUTOSAVE_ENABLED=0` disables autosaves; `AUTOSAVE_ENABLED=1` uses the selected
+interval. The new egg defaults to 5 minutes; the old egg's unsupported
+10-minute default uses 5 minutes with a warning. If a saved park's latest
+progress is only in an autosave, choose that actual park for the next launch;
+the entrypoint does not silently substitute another file.
+
+Run the isolated startup regression tests with
+`python3 test_entrypoint.py`. They record the CLI arguments and inspect
+the generated INI without launching a game or connecting to a network.
