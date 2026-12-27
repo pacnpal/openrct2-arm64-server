@@ -76,6 +76,7 @@ ini_string() {
     [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]] || die "$key cannot contain a newline"
     value=${value//\\/\\\\}
     value=${value//\"/\\\"}
+    value=${value//\'/\\\'}
     printf '"%s"' "$value"
 }
 
@@ -83,7 +84,13 @@ ini_string() {
 # characters are not reinterpreted by awk. Only these managed keys change.
 unset ORCT_PORT ORCT_PASSWORD ORCT_NAME ORCT_MAX ORCT_PUBLIC ORCT_PAUSE ORCT_LOG ORCT_AUTOSAVE
 if [[ -n "${GAME_PORT:-}" ]]; then ORCT_PORT=$(ini_integer GAME_PORT "$GAME_PORT" 1 65535); export ORCT_PORT; fi
-if [[ -n "${GAME_PASSWORD:-}" ]]; then ORCT_PASSWORD=$(ini_string GAME_PASSWORD "$GAME_PASSWORD"); export ORCT_PASSWORD; fi
+# The previously shipped egg value is a public placeholder, not a selected
+# secret. Do not overwrite a mounted password or create a shared credential.
+if [[ "${GAME_PASSWORD:-}" == Docker ]]; then
+    echo "Ignoring legacy GAME_PASSWORD placeholder; set a unique password for access control." >&2
+elif [[ -n "${GAME_PASSWORD:-}" ]]; then
+    ORCT_PASSWORD=$(ini_string GAME_PASSWORD "$GAME_PASSWORD"); export ORCT_PASSWORD
+fi
 if [[ -n "${SERVER_NAME:-}" ]]; then ORCT_NAME=$(ini_string SERVER_NAME "$SERVER_NAME"); export ORCT_NAME; fi
 if [[ -n "${MAX_PLAYERS:-}" ]]; then ORCT_MAX=$(ini_integer MAX_PLAYERS "$MAX_PLAYERS" 0 255); export ORCT_MAX; fi
 if [[ -n "${PUBLIC:-}" ]]; then ORCT_PUBLIC=$(ini_bool PUBLIC "$PUBLIC"); export ORCT_PUBLIC; fi
@@ -152,31 +159,42 @@ if [[ -v ORCT_PORT || -v ORCT_PASSWORD || -v ORCT_NAME || -v ORCT_MAX || -v ORCT
             add("network","log_server_actions","ORCT_LOG")
             add("general","autosave","ORCT_AUTOSAVE")
         }
-        {
-            lines[NR]=$0
-            line=$0
-            if (NR==1) sub(/^\357\273\277/, "", line)
+        # The native reader accepts CR, LF and CRLF. Split bare CR boundaries
+        # inside LF records, retaining terminal CR on unchanged CRLF lines.
+        function collect(raw, line) {
+            n++
+            lines[n]=raw
+            line=raw
+            if (n==1) sub(/^\357\273\277/, "", line)
             sub(/^[[:space:]]+/, "", line)
             if (line ~ /^\[[^]]+\]/) {
                 section=tolower(substr(line,2,index(line,"]")-2))
-                header[NR]=section
-                last_section[section]=NR
-                current=NR
+                header[n]=section
+                last_section[section]=n
+                current=n
             }
-            owner[NR]=current
+            owner[n]=current
             if (line ~ /^[^#=]+=/) {
                 key=substr(line,1,index(line,"=")-1)
                 sub(/[[:space:]]+$/, "", key)
                 key=tolower(key)
                 if ((section,key) in val) {
-                    property[NR]=key
-                    last_property[current,key]=NR
+                    property[n]=key
+                    last_property[current,key]=n
                 }
             }
         }
+        {
+            record=$0
+            while ((cr=index(record,"\r")) && cr < length(record)) {
+                collect(substr(record,1,cr-1))
+                record=substr(record,cr+1)
+            }
+            collect(record)
+        }
         END {
             current=0
-            for (i=1; i<=NR; i++) {
+            for (i=1; i<=n; i++) {
                 if (i in header) {
                     if (current && last_section[header[current]]==current) flush(header[current])
                     current=i
@@ -194,7 +212,7 @@ if [[ -v ORCT_PORT || -v ORCT_PASSWORD || -v ORCT_NAME || -v ORCT_MAX || -v ORCT
             for (j=1; j<=2; j++) {
                 s=(j==1 ? "network" : "general")
                 if (needed[s] && !(s in last_section)) {
-                    if (NR || j==2 && needed["network"]) print ""
+                    if (n || j==2 && needed["network"]) print ""
                     print "[" s "]"
                     flush(s)
                 }
@@ -207,7 +225,7 @@ if [[ -v ORCT_PORT || -v ORCT_PASSWORD || -v ORCT_NAME || -v ORCT_MAX || -v ORCT
     trap - EXIT
 fi
 
-# Existing admin/user initialization remains unchanged.
+# Preserve existing admin/user schema; stop if an explicitly requested update fails.
 users_file="$data_dir/users.json"
 echo "Ensuring users.json exists and matches schema..."
 if [[ ! -f "$users_file" ]]; then
@@ -215,10 +233,17 @@ if [[ ! -f "$users_file" ]]; then
 fi
 if [[ -n "${ADMIN_NAME:-}" && -n "${ADMIN_HASH:-}" ]]; then
     echo "Updating admin user..."
-    jq --arg name "$ADMIN_NAME" --arg hash "$ADMIN_HASH" '
+    users_tmp=$(mktemp "$data_dir/.users.json.XXXXXX")
+    trap 'rm -f -- "$users_tmp"' EXIT
+    if ! jq -e --arg name "$ADMIN_NAME" --arg hash "$ADMIN_HASH" '
         map(if .name == $name then .hash = $hash else . end)
         + (if any(.name == $name) | not then [{"name": $name, "hash": $hash}] else [] end)
-    ' "$users_file" > "${users_file}.tmp" && mv "${users_file}.tmp" "$users_file"
+    ' "$users_file" > "$users_tmp" || [[ ! -s "$users_tmp" ]]; then
+        die "Cannot update admin user in users.json; original file preserved"
+    fi
+    chmod --reference="$users_file" "$users_tmp"
+    mv -f -- "$users_tmp" "$users_file"
+    trap - EXIT
 fi
 
 echo "Configuration complete, starting OpenRCT2 server..."

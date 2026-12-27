@@ -100,12 +100,12 @@
         },
         {
             "name": "Game Password",
-            "description": "Password for the server",
+            "description": "Optional unique password for joining the server; blank preserves the native config",
             "env_variable": "GAME_PASSWORD",
-            "default_value": "Docker",
+            "default_value": "",
             "user_viewable": false,
             "user_editable": true,
-            "rules": "required|string|max:25",
+            "rules": "nullable|string|max:25",
             "field_type": "text"
         },
         {

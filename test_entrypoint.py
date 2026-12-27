@@ -239,6 +239,69 @@ class EntrypointTest(unittest.TestCase):
         self.assertIn(b"other = retained\r\n", data)
         self.assertEqual(effective_ini(data.decode())["network"]["advertise"], "false")
 
+    def test_cr_only_and_mixed_config_updates_actual_network_section(self):
+        self.prepare()
+        for sep in (b"\r", b"\r\n", b"\n"):
+            with self.subTest(sep=sep):
+                self.config.write_bytes(sep.join([
+                    b"[NETWORK]", b"advertise = true", b"server_name = retained",
+                    b"# preserved comment", b"[general]", b"autosave = 1", b"",
+                ]))
+                self.launch(PUBLIC="0")
+                data = self.config.read_bytes()
+                ini = effective_ini(data.decode())
+                self.assertEqual(ini["network"]["advertise"], "false")
+                self.assertEqual(ini["network"]["server_name"], "retained")
+                self.assertEqual(ini["general"], {"autosave": "1"})
+                self.assertIn(b"# preserved comment", data)
+        self.config.write_bytes(b"[network]\radvertise = true\r\n[general]\nautosave = 1")
+        self.launch(PUBLIC="0")
+        ini = effective_ini(self.config.read_text())
+        self.assertEqual(ini["network"]["advertise"], "false")
+        self.assertEqual(ini["general"], {"autosave": "1"})
+
+    def test_legacy_default_password_preserves_existing_native_password(self):
+        self.prepare()
+        self.config.write_bytes(b'[network]\ndefault_password = "previous-secret"\n')
+        _, result = self.launch(GAME_PASSWORD="Docker", PUBLIC="0")
+        self.assertEqual(effective_ini(self.config.read_text())["network"]["default_password"],
+                         '"previous-secret"')
+        self.assertNotIn("previous-secret", result.stderr)
+        self.assertIn("legacy", result.stderr.lower())
+
+    def test_legacy_default_password_does_not_create_shared_credential(self):
+        self.prepare()
+        self.launch(GAME_PASSWORD="Docker", PUBLIC="1")
+        self.assertNotIn("default_password", effective_ini(self.config.read_text())["network"])
+
+    def test_quoted_apostrophes_keep_hash_inside_native_value(self):
+        self.prepare()
+        self.launch(SERVER_NAME="a'b'c#d", GAME_PASSWORD="a'b'c#d")
+        ini = effective_ini(self.config.read_text())["network"]
+        self.assertEqual(ini["server_name"], chr(34) + "a\\'b\\'c#d" + chr(34))
+        self.assertEqual(ini["default_password"], chr(34) + "a\\'b\\'c#d" + chr(34))
+
+    def test_admin_update_invalid_input_preserves_file_and_stops_launch(self):
+        self.prepare()
+        users = self.data_dir / "users.json"
+        for content in (b"", b"{malformed"):
+            with self.subTest(content=content):
+                users.write_bytes(content)
+                result = self.run_entry(ADMIN_NAME="fixture-admin", ADMIN_HASH="synthetic-hash")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(self.record.exists())
+                self.assertEqual(users.read_bytes(), content)
+
+    def test_admin_update_valid_array_preserves_other_fields(self):
+        self.prepare()
+        users = self.data_dir / "users.json"
+        users.write_text('[{"name":"fixture-admin","hash":"old","extra":true},{"name":"other","hash":"other"}]')
+        self.launch(ADMIN_NAME="fixture-admin", ADMIN_HASH="new-synthetic-hash")
+        self.assertEqual(json.loads(users.read_text()), [
+            {"name": "fixture-admin", "hash": "new-synthetic-hash", "extra": True},
+            {"name": "other", "hash": "other"}
+        ])
+
     def test_symlink_config_is_not_replaced(self):
         self.prepare()
         target = self.root / "other.ini"
@@ -266,6 +329,7 @@ class EntrypointTest(unittest.TestCase):
         variables = {v["env_variable"]: v["default_value"] for v in EGG["variables"]}
         self.assertEqual(variables["GAME_CONFIG"], "")
         self.assertEqual(variables["PUBLIC"], "1")
+        self.assertEqual(variables["GAME_PASSWORD"], "")
         self.assertEqual(variables["AUTOSAVE_INTERVAL"], "5")
         self.assertNotIn("config.ini", json.loads(EGG["config"]["files"]))
         self.assertEqual(EGG["startup"], "/entrypoint.sh")

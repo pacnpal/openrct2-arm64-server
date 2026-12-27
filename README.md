@@ -115,7 +115,11 @@ Nonempty environment settings update the matching native INI keys, preserving
 other settings. In particular, `PUBLIC=0` sets `advertise = false` and
 `PUBLIC=1` sets `advertise = true` (the existing egg default). The password
 is stored in `[network] default_password` rather than printed on the command
-line. Unset or empty settings preserve the existing native config values.
+line. Unset or empty settings preserve the existing native config values. The
+old egg's public `Docker` password placeholder is ignored to avoid replacing a
+real password; the new egg leaves it blank. Set a unique password if access
+control is required (public discovery is not the same as join authorization).
+CR-only INI line boundaries are normalized during managed updates.
 
 OpenRCT2 supports autosave intervals of 1, 5, 15, 30 or 60 minutes.
 `AUTOSAVE_ENABLED=0` disables autosaves; `AUTOSAVE_ENABLED=1` uses the selected
