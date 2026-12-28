@@ -81,12 +81,34 @@ docker run --rm --network none -v "$volume:/home/container" \
         grep -E "^advertise[[:space:]]*=[[:space:]]*false$" user-data/config.ini
     '
 
-# Invalid park must not satisfy the egg readiness marker.
+# Invalid park must report a load failure and never satisfy the egg readiness
+# marker. OpenRCT2 v0.5.8 falls back to the title scene on load failure; the
+# headless process can remain alive there without starting a network server.
 start corrupt.park 11754
-timeout 60 docker wait "$server" >/dev/null
+wait_status=0
+timeout 60 docker wait "$server" >/dev/null || wait_status=$?
+# A bounded timeout is expected for the idle title scene, not a Docker error.
+if [[ "$wait_status" != 0 && "$wait_status" != 124 ]]; then
+    docker logs "$server" >&2
+    exit "$wait_status"
+fi
 docker logs "$server" > "$root/corrupt.log" 2>&1
+cat "$root/corrupt.log"
+grep -F "Failed to load '/home/container/serverdata/serverfiles/saves/corrupt.park'" "$root/corrupt.log"
 if grep -F 'Listening for clients on ' "$root/corrupt.log"; then
     echo 'Corrupt park incorrectly reached readiness' >&2
+    exit 1
+fi
+running=$(docker inspect --format '{{.State.Running}}' "$server")
+if [[ "$running" == true ]]; then
+    docker exec "$server" /bin/bash -c '
+        if true < /dev/tcp/127.0.0.1/11754; then
+            echo "Corrupt park unexpectedly has a listening socket" >&2
+            exit 1
+        fi
+    '
+elif [[ "$running" != false ]]; then
+    echo "Unexpected container state: $running" >&2
     exit 1
 fi
 echo 'Native ARM64 image startup, allocation, restart, and corrupt-park checks passed.'

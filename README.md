@@ -25,8 +25,10 @@ The **Validate ARM64 image** workflow runs these checks on pull requests
 and can be dispatched without registry credentials or changing any tags.
 It loads a checksum-verified upstream test park in a temporary Docker volume,
 tests the egg installer, allocated port and listener, restart with an explicit
-port, preserved save/config, and rejection of a corrupt park. It does not
-test a real Wings panel or a compatible client's full map download.
+port, preserved save/config, and explicit load failure without a listening
+socket for a corrupt park. The pinned engine may remain alive on its title
+scene after a load failure; that does not satisfy the egg's readiness marker.
+This does not test a real Wings panel or a compatible client's full map download.
 
 The existing Docker Hub, GHCR, and combined release workflows can be dispatched
 from main with a version tag (not `latest`). They build and test locally
