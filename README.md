@@ -4,88 +4,39 @@ Docker: https://hub.docker.com/repository/docker/pacnpal/openrct2-arm64
 
 This repository contains the files necessary to build the Docker Arm64 image for OpenRCT2, so it can be run as a headless server.
 
-## Building
+## Building and releasing
 
-According to the [Official Documentation](https://github.com/OpenRCT2/OpenRCT2/wiki/Building-OpenRCT2-on-Linux), these are the requirements to build on Debian/Ubuntu:
+The Dockerfile builds the native headless ARM64 server on Ubuntu 24.04,
+pinned to OpenRCT2 v0.5.8 and its exact upstream commit. Clients must use a
+compatible OpenRCT2 network version. To update upstream, update both
+`OPENRCT2_REF` and `OPENRCT2_COMMIT` in the Dockerfile and the version and
+fixture pin in `test_image.sh`, then run the native validation. The server
+uses OpenRCT2's installed object and graphics data; the optional GUI title
+sequences and audio packs are not downloaded for this headless image.
 
-Required packages:
+On a native ARM64 Docker host:
+
 ```bash
-# Core build dependencies
-apt-get install -y git cmake pkg-config gcc g++ libsdl2-dev libicu-dev libjansson-dev libspeex-dev libspeexdsp-dev libcurl4-openssl-dev libcrypto++-dev libfontconfig1-dev libfreetype6-dev libpng-dev libssl-dev libzip-dev ninja-build 
-
-# Optional, but recommended dependencies
-apt-get install -y libduktape207 liblzma-dev libdbus-1-dev libunwind-dev
+docker build --platform linux/arm64 -t openrct2-candidate:local .
+bash test_image.sh openrct2-candidate:local
 ```
 
-Note: Package names and versions may vary slightly depending on your distribution and version.
+The **Validate ARM64 image** workflow runs these checks on pull requests
+and can be dispatched without registry credentials or changing any tags.
+It loads a checksum-verified upstream test park in a temporary Docker volume,
+tests the egg installer, allocated port and listener, restart with an explicit
+port, preserved save/config, and rejection of a corrupt park. It does not
+test a real Wings panel or a compatible client's full map download.
 
-## Compilation Steps
-
-1. Clone the repository and enter its directory:
-```bash
-git clone https://github.com/OpenRCT2/OpenRCT2.git
-cd OpenRCT2
-```
-
-2. Create a build directory and enter it:
-```bash
-mkdir build
-cd build
-```
-
-3. Configure the build (headless mode for server):
-```bash
-cmake .. -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=MinSizeRel -DDOWNLOAD_TITLE_SEQUENCES=OFF -DDOWNLOAD_OBJECTS=OFF -DDISABLE_GUI=ON -DDISABLE_TTF=ON -DUSE_MMAP=OFF
-```
-
-4. Build OpenRCT2:
-```bash
-ninja
-```
-
-# Build Actions Documentation
-
-## update-and-build.sh
-Script to automatically update and rebuild OpenRCT2 from source.
-
-### Purpose
-- Maintains fresh builds of OpenRCT2 by automatically handling the update and build process
-- Ensures clean builds by removing previous local copies
-- Streamlines the build process for the Linux container image
-- Automatically installs and configures required dependencies
-
-### Process Flow
-1. Checks for and installs required packages (git, docker) if missing
-2. Removes existing local repository if present
-3. Clones latest version from OpenRCT2 GitHub repository
-4. Initiates Linux container image build
-
-### Dependencies
-The script will automatically install:
-- Git (for repository management)
-- Docker (for container builds)
-
-### Supported Package Managers
-- apt-get (Debian/Ubuntu based systems)
-- yum (Red Hat/CentOS based systems)
-
-### Usage
-```bash
-./update-and-build.sh
-```
-
-### Permissions
-- Script requires sudo access for package installation and docker operations
-- Execute permissions are required for the script (`chmod +x update-and-build.sh`)
-
-### Error Handling
-- Validates package manager availability
-- Checks for successful package installations
-- Verifies Docker service status
-- Handles repository clone failures
-- Monitors Docker build process
-
-The compiled binary will be located in the `build` directory as `openrct2`.
+The existing Docker Hub, GHCR, and combined release workflows can be dispatched
+from main with a version tag (not `latest`). They build and test locally
+before registry login, then push the exact tested image first under the supplied
+versioned tag and then under `latest`. Use the combined workflow to keep both
+registries on the same build. Registry tags are not atomic across registries;
+if a push fails, inspect both registries and the workflow before retrying.
+A new published image does not automatically update running Wings servers.
+Back up their saved parks and configuration before changing the image or
+restarting a production instance.
 
 ## Running the server
 
