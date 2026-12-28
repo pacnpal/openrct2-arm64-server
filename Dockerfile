@@ -16,6 +16,7 @@ RUN apt-get update \
     libzip-dev \
     libzstd-dev \
     ninja-build \
+    nlohmann-json3-dev \
     pkg-config \
     zlib1g-dev \
  && rm -rf /var/lib/apt/lists/*
