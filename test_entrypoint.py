@@ -284,7 +284,13 @@ class EntrypointTest(unittest.TestCase):
     def test_admin_update_invalid_input_preserves_file_and_stops_launch(self):
         self.prepare()
         users = self.data_dir / "users.json"
-        for content in (b"", b"{malformed"):
+        for content in (
+            b"", b"{malformed", b'{"admin":{}}',
+            b'{"admin":{"name":"old","hash":null}}',
+            b'{"admin":{"name":"old","hash":"hash"},"other":{"name":"extra","hash":"extra"}}',
+            b'{"other":{"name":"old","hash":"hash"}}',
+            b'null', b'"not an array"', b'42', b'[]\n[]',
+        ):
             with self.subTest(content=content):
                 users.write_bytes(content)
                 result = self.run_entry(ADMIN_NAME="fixture-admin", ADMIN_HASH="synthetic-hash")
@@ -301,6 +307,33 @@ class EntrypointTest(unittest.TestCase):
             {"name": "fixture-admin", "hash": "new-synthetic-hash", "extra": True},
             {"name": "other", "hash": "other"}
         ])
+
+    def test_admin_update_preserves_supported_panel_generated_object(self):
+        self.prepare()
+        users = self.data_dir / "users.json"
+        users.write_text('{"admin":{"name":"fixture-admin","hash":"old","extra":true}}')
+        self.launch(ADMIN_NAME="fixture-admin", ADMIN_HASH="new-synthetic-hash")
+        self.assertEqual(json.loads(users.read_text()), [
+            {"name": "fixture-admin", "hash": "new-synthetic-hash", "extra": True}
+        ])
+
+    def test_admin_update_appends_to_array_without_discarding_native_users(self):
+        self.prepare()
+        users = self.data_dir / "users.json"
+        users.write_text('[{"name":"other","hash":"existing","groupId":2}]')
+        self.launch(ADMIN_NAME="fixture-admin", ADMIN_HASH="new-synthetic-hash")
+        self.assertEqual(json.loads(users.read_text()), [
+            {"name": "other", "hash": "existing", "groupId": 2},
+            {"name": "fixture-admin", "hash": "new-synthetic-hash"}
+        ])
+
+    def test_no_requested_admin_update_preserves_unknown_file(self):
+        self.prepare()
+        users = self.data_dir / "users.json"
+        content = b'{"admin":{}}'
+        users.write_bytes(content)
+        self.launch()
+        self.assertEqual(users.read_bytes(), content)
 
     def test_symlink_config_is_not_replaced(self):
         self.prepare()

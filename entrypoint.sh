@@ -249,8 +249,18 @@ if [[ -n "${ADMIN_NAME:-}" && -n "${ADMIN_HASH:-}" ]]; then
     echo "Updating admin user..."
     users_tmp=$(mktemp "$data_dir/.users.json.XXXXXX")
     trap 'rm -f -- "$users_tmp"' EXIT
-    if ! jq -e --arg name "$ADMIN_NAME" --arg hash "$ADMIN_HASH" '
-        map(if .name == $name then .hash = $hash else . end)
+    if ! jq -e -s --arg name "$ADMIN_NAME" --arg hash "$ADMIN_HASH" '
+        # Slurp and require exactly one JSON document. Otherwise jq can
+        # emit several arrays, which would replace the file with invalid JSON.
+        if length == 1 then .[0] else error("expected one users.json document") end
+        | if type == "array" then .
+          elif type == "object" and keys == ["admin"]
+               and (.admin | type == "object")
+               and (.admin.name | type == "string")
+               and (.admin.hash | type == "string") then [.admin]
+          else error("expected user array or generated admin object")
+          end
+        | map(if .name == $name then .hash = $hash else . end)
         + (if any(.name == $name) | not then [{"name": $name, "hash": $hash}] else [] end)
     ' "$users_file" > "$users_tmp" || [[ ! -s "$users_tmp" ]]; then
         die "Cannot update admin user in users.json; original file preserved"
