@@ -13,10 +13,10 @@
         "pacnpal/openrct2-arm64:latest": "pacnpal/openrct2-arm64:latest"
     },
     "file_denylist": [],
-    "startup": "/usr/local/bin/entrypoint.sh",
+    "startup": "/entrypoint.sh",
     "config": {
-        "files": "{\r\n    \"config.ini\": {\r\n        \"parser\": \"ini\",\r\n        \"find\": {\r\n            \"port\": \"{{GAME_PORT}}\",\r\n            \"password\": \"{{GAME_PASSWORD}}\",\r\n            \"server-name\": \"{{SERVER_NAME}}\",\r\n            \"max-players\": \"{{MAX_PLAYERS}}\",\r\n            \"public\": \"{{PUBLIC}}\",\r\n            \"pause-when-no-clients\": \"{{PAUSE_NO_CLIENTS}}\",\r\n            \"log-server-actions\": \"{{LOG_ACTIONS}}\",\r\n            \"autosave-enabled\": \"{{AUTOSAVE_ENABLED}}\",\r\n            \"autosave-interval\": \"{{AUTOSAVE_INTERVAL}}\"\r\n        }\r\n    },\r\n    \"user-data/users.json\": {\r\n        \"parser\": \"json\",\r\n        \"find\": {\r\n            \"admin.name\": \"{{ADMIN_NAME}}\",\r\n            \"admin.hash\": \"{{ADMIN_HASH}}\"\r\n        }\r\n    }\r\n}",
-        "startup": "{\r\n    \"done\": \"Configuration complete, starting OpenRCT2 server\"\r\n}",
+        "files": "{\r\n    \"user-data/users.json\": {\r\n        \"parser\": \"json\",\r\n        \"find\": {\r\n            \"admin.name\": \"{{ADMIN_NAME}}\",\r\n            \"admin.hash\": \"{{ADMIN_HASH}}\"\r\n        }\r\n    }\r\n}",
+        "startup": "{\r\n    \"done\": \"Listening for clients on \"\r\n}",
         "logs": "{\r\n    \"custom\": true,\r\n    \"location\": \"/home/container/serverdata/serverfiles/user-data/logs/server.log\"\r\n}",
         "stop": "^C"
     },
@@ -30,12 +30,12 @@
     "variables": [
         {
             "name": "Game Config",
-            "description": "Command-line startup parameters for the server",
+            "description": "Extra native CLI options, space-separated. Config and save paths are set by the entrypoint.",
             "env_variable": "GAME_CONFIG",
-            "default_value": "--config-path /home/container/serverdata/serverfiles/user-data --save-path /home/container/serverdata/serverfiles/saves",
+            "default_value": "",
             "user_viewable": false,
             "user_editable": true,
-            "rules": "string|max:256",
+            "rules": "nullable|string|max:256",
             "field_type": "text"
         },
         {
@@ -90,22 +90,22 @@
         },
         {
             "name": "Game Port",
-            "description": "Port the server will use",
+            "description": "Optional override. Leave blank to use the Wings primary allocation. If set, the port must be allocated to this server.",
             "env_variable": "GAME_PORT",
-            "default_value": "11753",
+            "default_value": "",
             "user_viewable": false,
             "user_editable": true,
-            "rules": "required|string|max:5",
+            "rules": "nullable|integer|min:1|max:65535",
             "field_type": "text"
         },
         {
             "name": "Game Password",
-            "description": "Password for the server",
+            "description": "Optional unique password for joining the server; blank preserves the native config",
             "env_variable": "GAME_PASSWORD",
-            "default_value": "Docker",
+            "default_value": "",
             "user_viewable": false,
             "user_editable": true,
-            "rules": "required|string|max:25",
+            "rules": "nullable|string|max:25",
             "field_type": "text"
         },
         {
@@ -170,12 +170,12 @@
         },
         {
             "name": "Autosave Interval",
-            "description": "Interval for autosaves (in minutes)",
+            "description": "Autosave interval in minutes (1, 5, 15, 30 or 60; legacy 10 maps to 5).",
             "env_variable": "AUTOSAVE_INTERVAL",
-            "default_value": "10",
+            "default_value": "5",
             "user_viewable": false,
             "user_editable": true,
-            "rules": "required|string|max:3",
+            "rules": "required|in:1,5,10,15,30,60",
             "field_type": "text"
         }
     ]
