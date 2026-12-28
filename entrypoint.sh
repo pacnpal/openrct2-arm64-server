@@ -83,7 +83,21 @@ ini_string() {
 # Use process environment instead of awk -v so backslashes and special
 # characters are not reinterpreted by awk. Only these managed keys change.
 unset ORCT_PORT ORCT_PASSWORD ORCT_NAME ORCT_MAX ORCT_PUBLIC ORCT_PAUSE ORCT_LOG ORCT_AUTOSAVE
-if [[ -n "${GAME_PORT:-}" ]]; then ORCT_PORT=$(ini_integer GAME_PORT "$GAME_PORT" 1 65535); export ORCT_PORT; fi
+# The Wings primary allocation is the default; a separately selected game
+# port remains an explicit override for servers with additional allocations.
+if [[ -n "${GAME_PORT:-}" ]]; then
+    ORCT_PORT=$(ini_integer GAME_PORT "$GAME_PORT" 1 65535)
+    if [[ -n "${SERVER_PORT:-}" ]]; then
+        allocated_port=$(ini_integer SERVER_PORT "$SERVER_PORT" 1 65535)
+        if [[ "$ORCT_PORT" != "$allocated_port" ]]; then
+            printf 'GAME_PORT differs from SERVER_PORT; ensure port %s is allocated to this server.\n' "$ORCT_PORT" >&2
+        fi
+    fi
+    export ORCT_PORT
+elif [[ -n "${SERVER_PORT:-}" ]]; then
+    ORCT_PORT=$(ini_integer SERVER_PORT "$SERVER_PORT" 1 65535)
+    export ORCT_PORT
+fi
 # The previously shipped egg value is a public placeholder, not a selected
 # secret. Do not overwrite a mounted password or create a shared credential.
 if [[ "${GAME_PASSWORD:-}" == Docker ]]; then

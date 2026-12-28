@@ -16,7 +16,7 @@ LEGACY = (
 MANAGED = (
     "GAME_CONFIG GAME_SAVE_NAME GAME_PORT GAME_PASSWORD SERVER_NAME MAX_PLAYERS "
     "PUBLIC PAUSE_NO_CLIENTS LOG_ACTIONS AUTOSAVE_ENABLED AUTOSAVE_INTERVAL "
-    "ADMIN_NAME ADMIN_HASH SERVER_FILES_DIR"
+    "ADMIN_NAME ADMIN_HASH SERVER_FILES_DIR SERVER_PORT"
 ).split()
 
 
@@ -324,6 +324,30 @@ class EntrypointTest(unittest.TestCase):
         self.assertIn("--user-data-path", result.stdout)
         self.assertEqual(self.park.read_bytes(), self.park_content)
         self.assertEqual(effective_ini(self.config.read_text())["network"]["advertise"], "false")
+
+    def test_wings_primary_allocation_when_game_port_unset_or_blank(self):
+        self.prepare()
+        for values in ({"SERVER_PORT": "11754"}, {"SERVER_PORT": "11754", "GAME_PORT": ""}):
+            self.launch(**values)
+            self.assertEqual(effective_ini(self.config.read_text())["network"]["default_port"], "11754")
+
+    def test_explicit_game_port_warns_if_other_allocation(self):
+        self.prepare()
+        _, result = self.launch(SERVER_PORT="11754", GAME_PORT="11753")
+        self.assertEqual(effective_ini(self.config.read_text())["network"]["default_port"], "11753")
+        self.assertIn("ensure port 11753 is allocated", result.stderr)
+
+    def test_invalid_wings_port_rejected(self):
+        self.prepare()
+        self.assertNotEqual(self.run_entry(SERVER_PORT="65536").returncode, 0)
+        self.assertFalse(self.record.exists())
+        self.assertFalse(self.config.exists())
+
+    def test_egg_readiness_uses_engine_listener_and_blank_port(self):
+        self.assertEqual(json.loads(EGG["config"]["startup"])["done"], "Listening for clients on ")
+        game_port = next(x for x in EGG["variables"] if x["env_variable"] == "GAME_PORT")
+        self.assertEqual(game_port["default_value"], "")
+        self.assertIn("nullable", game_port["rules"])
 
     def test_egg_defaults_match_wrapper_and_do_not_write_obsolete_ini(self):
         variables = {v["env_variable"]: v["default_value"] for v in EGG["variables"]}

@@ -16,7 +16,7 @@
     "startup": "/entrypoint.sh",
     "config": {
         "files": "{\r\n    \"user-data/users.json\": {\r\n        \"parser\": \"json\",\r\n        \"find\": {\r\n            \"admin.name\": \"{{ADMIN_NAME}}\",\r\n            \"admin.hash\": \"{{ADMIN_HASH}}\"\r\n        }\r\n    }\r\n}",
-        "startup": "{\r\n    \"done\": \"Configuration complete, starting OpenRCT2 server\"\r\n}",
+        "startup": "{\r\n    \"done\": \"Listening for clients on \"\r\n}",
         "logs": "{\r\n    \"custom\": true,\r\n    \"location\": \"/home/container/serverdata/serverfiles/user-data/logs/server.log\"\r\n}",
         "stop": "^C"
     },
@@ -90,12 +90,12 @@
         },
         {
             "name": "Game Port",
-            "description": "Port the server will use",
+            "description": "Optional override. Leave blank to use the Wings primary allocation. If set, the port must be allocated to this server.",
             "env_variable": "GAME_PORT",
-            "default_value": "11753",
+            "default_value": "",
             "user_viewable": false,
             "user_editable": true,
-            "rules": "required|string|max:5",
+            "rules": "nullable|integer|min:1|max:65535",
             "field_type": "text"
         },
         {

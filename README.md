@@ -113,9 +113,19 @@ legacy INI.
 
 Nonempty environment settings update the matching native INI keys, preserving
 other settings. In particular, `PUBLIC=0` sets `advertise = false` and
-`PUBLIC=1` sets `advertise = true` (the existing egg default). The password
-is stored in `[network] default_password` rather than printed on the command
-line. Unset or empty settings preserve the existing native config values. The
+`PUBLIC=1` sets `advertise = true` (the existing egg default).
+
+Leave `GAME_PORT` blank for Wings to use its primary allocated port
+(`SERVER_PORT`). An explicitly configured `GAME_PORT` still overrides it;
+ensure that TCP port is allocated, especially when re-importing older eggs
+with the previous 11753 default. Outside Wings, leaving both variables unset
+preserves the native INI. A native `GAME_CONFIG --port` option can override
+the INI, so use it only for an allocated port. The egg now matches the native listener
+message rather than the wrapper's configuration-complete message. This is not
+a substitute for a compatible client join.
+
+The password is stored in `[network] default_password` rather than printed on the command
+line. Other unset or empty settings preserve the existing native config values. The
 old egg's public `Docker` password placeholder is ignored to avoid replacing a
 real password; the new egg leaves it blank. Set a unique password if access
 control is required (public discovery is not the same as join authorization).
