@@ -19,6 +19,7 @@ permissions:
 
 concurrency:
   group: openrct2-arm64-publish
+  queue: max
   cancel-in-progress: false
 
 jobs:
