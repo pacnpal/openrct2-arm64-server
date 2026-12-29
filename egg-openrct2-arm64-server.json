@@ -22,7 +22,7 @@
     },
     "scripts": {
         "installation": {
-            "script": "#!\/bin\/bash\r\nset -e\r\n\r\n# Configuration files will be created by entrypoint.sh\r\necho \"Initial setup complete - configuration will be handled by entrypoint.sh\"\r\n",
+            "script": "#!\/bin\/bash\r\nset -e\r\n\r\n# Prepare the mounted server tree; never replace an existing park or configuration.\r\nmkdir -p /mnt/server/serverdata/serverfiles/saves /mnt/server/serverdata/serverfiles/user-data/logs\r\necho \"Initial setup complete - upload a valid saved park before starting\"\r\n",
             "container": "pacnpal/openrct2-arm64:latest",
             "entrypoint": "/bin/bash"
         }

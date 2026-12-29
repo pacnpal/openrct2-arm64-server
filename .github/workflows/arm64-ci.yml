@@ -1,0 +1,14 @@
+name: Validate ARM64 image
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/arm64-build.yml
+    with:
+      publish_to: none

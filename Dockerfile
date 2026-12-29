@@ -1,42 +1,45 @@
-# Build OpenRCT2
+# Build the same upstream release as the supported multiplayer client.
 FROM ubuntu:24.04 AS build-env
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install --no-install-recommends -y \
-    clang \
+    ca-certificates \
     cmake \
+    g++ \
     git \
-    libcrypto++-dev \
     libcurl4-openssl-dev \
-    libflac-dev \
     libfontconfig1-dev \
     libfreetype6-dev \
     libicu-dev \
     libpng-dev \
     libssl-dev \
-    libvorbis-dev \
     libzip-dev \
+    libzstd-dev \
     ninja-build \
     nlohmann-json3-dev \
     pkg-config \
+    zlib1g-dev \
  && rm -rf /var/lib/apt/lists/*
 
-ARG OPENRCT2_REF=master
+ARG OPENRCT2_REF=v0.5.8
+ARG OPENRCT2_COMMIT=7a2f140c39b66336139468ed0892de1d1b1fc6a0
 WORKDIR /openrct2
-RUN git -c http.sslVerify=false clone --depth 1 -b "$OPENRCT2_REF" https://github.com/OpenRCT2/OpenRCT2 . \
- && mkdir build \
- && cd build \
- && cmake .. \
-    -G Ninja \
-    -DCMAKE_BUILD_TYPE=release \
-    -DCMAKE_INSTALL_PREFIX=/openrct2-install/usr \
+RUN git clone --depth 1 --branch "$OPENRCT2_REF" https://github.com/OpenRCT2/OpenRCT2 . \
+ && test "$(git rev-parse HEAD)" = "$OPENRCT2_COMMIT" \
+ && cmake -S . -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
     -DDISABLE_GUI=ON \
+    -DDISABLE_DISCORD_RPC=ON \
+    -DDOWNLOAD_TITLE_SEQUENCES=OFF \
+    -DDOWNLOAD_OPENSFX=OFF \
+    -DDOWNLOAD_OPENMUSIC=OFF \
     -DENABLE_HEADERS_CHECK=OFF \
- && ninja -k0 install \
- && rm /openrct2-install/usr/lib/libopenrct2.a \
- # HACK due to issue in cmakelists, move content from cli
- && mv /openrct2-install/usr/share/openrct2-cli/* /openrct2-install/usr/share/openrct2 \
- && rm -rf /openrct2-install/usr/share/openrct2-cli
+ && cmake --build build --parallel 2 \
+ && DESTDIR=/openrct2-install cmake --install build \
+ && find /openrct2-install/usr/lib -type f -name libopenrct2.a -delete \
+ && test -f /openrct2-install/usr/share/openrct2/g2.dat \
+ && test -d /openrct2-install/usr/share/openrct2/object
 
 # Build runtime image
 FROM ubuntu:24.04
@@ -45,46 +48,34 @@ ENV USER=container \
     HOME=/home/container \
     DEBIAN_FRONTEND=noninteractive
 
-# Install OpenRCT2 and dependencies
-COPY --from=build-env /openrct2-install /openrct2-install
+# Noble's runtime library names must match its native build libraries.
 RUN apt-get update \
  && apt-get install --no-install-recommends -y \
     ca-certificates \
     curl \
     jq \
-    libcurl4 \
+    libcurl4t64 \
     libfontconfig1 \
     libfreetype6 \
-    libicu72 \
-    libpng16-16 \
-    libzip4 \
-    rsync \
+    libicu74 \
+    libpng16-16t64 \
+    libssl3t64 \
+    libzip4t64 \
+    libzstd1 \
+    zlib1g \
  && rm -rf /var/lib/apt/lists/* \
- && rsync -a /openrct2-install/* / \
- && rm -rf /openrct2-install \
- && openrct2-cli --version \
- # Create container user and setup directories with proper permissions
  && useradd -d "$HOME" -m container \
- && mkdir -p "$HOME/serverdata/serverfiles/"{user-data/logs,saves} \
- && touch "$HOME/serverdata/serverfiles/user-data/logs/server.log" \
- && chown -R container:container "$HOME" \
- && chmod 775 "$HOME/serverdata/serverfiles" \
- # Test run and scan
- && openrct2-cli scan-objects
+ && install -d -o container -g container \
+    "$HOME/serverdata" "$HOME/serverdata/serverfiles" \
+    "$HOME/serverdata/serverfiles/user-data" \
+    "$HOME/serverdata/serverfiles/user-data/logs" \
+    "$HOME/serverdata/serverfiles/saves"
 
-# Copy and setup entrypoint script
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh \
- && chown container:container /entrypoint.sh
+COPY --from=build-env /openrct2-install/usr/ /usr/
+COPY --chmod=755 entrypoint.sh /entrypoint.sh
 
-# Set working directory
 WORKDIR /home/container/serverdata
-
-# Expose default port
 EXPOSE 11753
-
-# Switch to container user
 USER container
-
-# Use entrypoint script
+RUN openrct2-cli --version
 ENTRYPOINT ["/bin/bash", "/entrypoint.sh"]
