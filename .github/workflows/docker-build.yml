@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Image release tag (e.g., 0.5.8)'
+        description: 'Exact pinned OpenRCT2 release, without v (e.g., 0.5.8)'
         required: true
         type: string
 

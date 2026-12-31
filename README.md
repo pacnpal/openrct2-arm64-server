@@ -9,8 +9,8 @@ This repository contains the files necessary to build the Docker Arm64 image for
 The Dockerfile builds the native headless ARM64 server on Ubuntu 24.04,
 pinned to OpenRCT2 v0.5.8 and its exact upstream commit. Clients must use a
 compatible OpenRCT2 network version. To update upstream, update both
-`OPENRCT2_REF` and `OPENRCT2_COMMIT` in the Dockerfile and the version and
-fixture pin in `test_image.sh`, then run the native validation. The server
+`OPENRCT2_REF` and `OPENRCT2_COMMIT` in the Dockerfile and the
+fixture pin and checksum in `test_image.sh`, then run the native validation. The server
 uses OpenRCT2's installed object and graphics data; the optional GUI title
 sequences and audio packs are not downloaded for this headless image.
 
@@ -31,9 +31,11 @@ scene after a load failure; that does not satisfy the egg's readiness marker.
 This does not test a real Wings panel or a compatible client's full map download.
 
 The existing Docker Hub, GHCR, and combined release workflows can be dispatched
-from main with a version tag (not `latest`). They build and test locally
-before registry login, then push the exact tested image first under the supplied
-versioned tag and then under `latest`. Use the combined workflow to keep both
+from main with the exact stable version pinned by `OPENRCT2_REF` in the
+Dockerfile, without the leading `v` (currently `0.5.8`). Other versions, suffixes
+and `latest` are refused before building. The native smoke test checks the CLI
+reports that same version before registry login. They then push the exact tested
+image first under the versioned tag and then under `latest`. Use the combined workflow to keep both
 registries on the same build. Registry tags are not atomic across registries;
 if a push fails, inspect both registries and the workflow before retrying.
 A new published image does not automatically update running Wings servers.
@@ -94,3 +96,6 @@ the entrypoint does not silently substitute another file.
 Run the isolated startup regression tests with
 `python3 test_entrypoint.py`. They record the CLI arguments and inspect
 the generated INI without launching a game or connecting to a network.
+
+Run `python3 test_release_guard.py` for isolated release-tag and CLI-version
+checks; they do not contact either registry or run Docker.
