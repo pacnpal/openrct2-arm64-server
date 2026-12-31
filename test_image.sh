@@ -14,7 +14,7 @@ trap cleanup EXIT
 test "$(uname -m)" = aarch64
 test "$(docker image inspect --format '{{.Architecture}}' "$image")" = arm64
 docker run --rm --network none --entrypoint openrct2-cli "$image" --version | tee "$root/version"
-grep -F '0.5.8' "$root/version"
+bash "$(dirname -- "$0")/release_guard.sh" runtime "$root/version"
 
 # Upstream redistributable test fixture, pinned and checksum verified.
 curl --fail --silent --show-error --location \

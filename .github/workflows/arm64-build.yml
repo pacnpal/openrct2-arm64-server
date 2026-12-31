@@ -20,24 +20,18 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Validate release inputs
         env:
           DESTINATION: ${{ inputs.publish_to }}
           VERSION: ${{ inputs.version }}
+        run: bash release_guard.sh request "$DESTINATION" "$VERSION" "$GITHUB_REF"
+      - name: Startup and release guard regression tests
         run: |
-          case "$DESTINATION" in
-            none) ;;
-            dockerhub|ghcr|both)
-              test "$GITHUB_REF" = refs/heads/main
-              [[ "$VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && "$VERSION" != latest ]]
-              ;;
-            *) exit 1 ;;
-          esac
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Startup regression tests
-        run: python3 test_entrypoint.py
+          python3 test_entrypoint.py
+          python3 test_release_guard.py
       - name: Build candidate without pushing
         run: docker build --platform linux/arm64 -t openrct2-candidate:local .
       - name: Test native ARM64 candidate
